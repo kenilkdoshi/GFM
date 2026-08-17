@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "Mosaic",
+    "slug": "gfm-mosaic",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "gfmmosaic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0B0D",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gfm.mosaic",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Mosaic uses the camera to take the photo you turn into a mosaic.",
+        "NSPhotoLibraryUsageDescription": "Mosaic reads photos you pick as a source image or as mosaic tiles.",
+        "NSPhotoLibraryAddUsageDescription": "Mosaic saves finished mosaics to your photo library."
+      }
+    },
+    "android": {
+      "package": "com.gfm.mosaic",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Mosaic uses the camera to take the photo you turn into a mosaic."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Mosaic reads photos you pick as a source image or as mosaic tiles."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Mosaic reads photos you pick as mosaic tiles.",
+          "savePhotosPermission": "Mosaic saves finished mosaics to your photo library.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
+    ]
+  }
+}
