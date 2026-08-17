@@ -19,17 +19,8 @@ export const DISPLAY_MAX_PX = 2160;
 /** Each tile is analysed from a sampleSize x sampleSize downscale. */
 export const TILE_SAMPLE_SIZE = 16;
 
-/**
- * How strongly each tile is tinted toward its cell's true colour after
- * placement. A tile is a whole crop from elsewhere in the photo — its exact
- * shade is usually close to, but not identical to, the one pixel it was
- * chosen to match. That gap is invisible in smooth areas but reads as loss
- * of detail exactly where it matters most: eyes, pupils, eyebrows, any small
- * high-contrast feature that's only a cell or two wide. This blend pulls
- * every tile back toward the real per-cell colour without erasing the tile
- * texture entirely (which is what blend = 1 would do).
- */
-export const BLEND_ALPHA = 0.45;
+/** Every tile is rendered at this fixed pixel size before placement — see colorAdapt.ts. */
+export const TILE_RENDER_SIZE = 48;
 
 /**
  * The "display" render target's pixel size — what the BUILD screen's live
@@ -61,7 +52,7 @@ export class CancelledError extends Error {
   }
 }
 
-export type MosaicPhase = 'tiles' | 'analyze' | 'match';
+export type MosaicPhase = 'tiles' | 'analyze' | 'match' | 'colorize';
 
 export type MosaicProgress = {
   phase: MosaicPhase;
@@ -70,19 +61,20 @@ export type MosaicProgress = {
 };
 
 /**
- * The result of colour-matching: an assignment of a tile index to every grid
- * cell, plus the tile images themselves. This is deliberately resolution-free
- * — nothing here is pixels-per-cell, so the same plan drives the display
- * canvas, the export canvas and the GIF canvas at their own cell sizes.
+ * The finished, ready-to-draw mosaic: one recoloured image per cell, already
+ * baked to TILE_RENDER_SIZE and already hue/saturation-matched to that cell's
+ * true colour (see colorAdapt.ts). Deliberately resolution-*independent* at
+ * the placement stage — nothing here is pixels-per-cell, so the same plan
+ * drives the display canvas, the export canvas and the GIF canvas at their
+ * own cell sizes — but each image's own internal size is fixed at
+ * TILE_RENDER_SIZE, since the recolour step has to render at *some* size.
  */
 export type MosaicPlan = {
   grid: number;
-  assignment: Int32Array;
-  tileImages: CanvasImageSource[];
+  /** length grid*grid, row-major — cellImages[y*grid+x] is cell (x,y)'s finished tile. */
+  cellImages: CanvasImageSource[];
   /** Square-cropped source, kept for potential re-use (e.g. a "before" thumbnail). */
   croppedSource: CanvasImageSource;
-  /** grid x grid, one pixel per cell: the true average colour each cell was matched against. Drives BLEND_ALPHA. */
-  targetColors: CanvasImageSource;
 };
 
 export function isLowEndDevice(): boolean {

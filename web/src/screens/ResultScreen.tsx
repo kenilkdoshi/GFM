@@ -9,6 +9,11 @@ const IDLE_WIPE_MS = 90_000;
 // (matches the "same mosaic, same reveal" principle used throughout) and
 // avoids landing the zoom on an empty/background-heavy corner by chance.
 const ZOOM_ORIGIN = '63% 41%';
+const ZOOM_IN_START_MS = 400;
+const ZOOM_IN_MS = 5000;
+const ZOOM_HOLD_MS = 1800;
+const ZOOM_OUT_MS = 5000;
+const ZOOM_SCALE = 2.3;
 
 export default function ResultScreen({
   plan,
@@ -24,14 +29,24 @@ export default function ResultScreen({
   animated: AnimatedExport | null;
   onStartOver: () => void;
 }) {
-  const [zoomed, setZoomed] = useState(false);
+  // A single in-then-out reveal, not a loop: proves the tiles are real
+  // photos, then returns to the full mosaic so the visitor can actually see
+  // what they're about to save.
+  const [zoom, setZoom] = useState({ scale: 1, durationMs: ZOOM_IN_MS });
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [savingAnim, setSavingAnim] = useState(false);
   const idleTimer = useRef(0);
 
   useEffect(() => {
-    const t = setTimeout(() => setZoomed(true), 400);
-    return () => clearTimeout(t);
+    const zoomIn = setTimeout(() => setZoom({ scale: ZOOM_SCALE, durationMs: ZOOM_IN_MS }), ZOOM_IN_START_MS);
+    const zoomOut = setTimeout(
+      () => setZoom({ scale: 1, durationMs: ZOOM_OUT_MS }),
+      ZOOM_IN_START_MS + ZOOM_IN_MS + ZOOM_HOLD_MS
+    );
+    return () => {
+      clearTimeout(zoomIn);
+      clearTimeout(zoomOut);
+    };
   }, []);
 
   useEffect(() => {
@@ -75,15 +90,15 @@ export default function ResultScreen({
             height: '100%',
             objectFit: 'cover',
             transformOrigin: ZOOM_ORIGIN,
-            transform: zoomed ? 'scale(2.3)' : 'scale(1)',
-            transition: 'transform 9s cubic-bezier(0.22, 0.61, 0.36, 1)',
+            transform: `scale(${zoom.scale})`,
+            transition: `transform ${zoom.durationMs}ms cubic-bezier(0.22, 0.61, 0.36, 1)`,
             display: 'block',
           }}
         />
       </div>
 
       <p className="caption" style={{ textAlign: 'center', margin: '12px 0 0' }}>
-        {plan.grid * plan.grid} tiles, every one a piece of your own photo
+        {plan.grid * plan.grid} real photo tiles, colour-matched to your shot
       </p>
 
       <div className="stack" style={{ marginTop: 20 }}>

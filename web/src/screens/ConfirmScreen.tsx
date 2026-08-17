@@ -10,7 +10,7 @@ export default function ConfirmScreen({
   onUseThis: () => void;
 }) {
   return (
-    <div style={{ position: 'relative', flex: 1, background: '#000' }}>
+    <div className="screen-fill">
       <img src={photo.uri} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
       <div
         style={{

@@ -121,7 +121,13 @@ export default function BuildScreen({
   }, [photo]);
 
   const label =
-    progress.phase === 'tiles' ? 'Loading tiles' : progress.phase === 'analyze' ? 'Reading your photo' : 'Matching tiles';
+    progress.phase === 'tiles'
+      ? 'Loading tiles'
+      : progress.phase === 'analyze'
+        ? 'Reading your photo'
+        : progress.phase === 'match'
+          ? 'Matching tiles'
+          : 'Matching colours';
 
   return (
     <div className="screen-pad" style={{ alignItems: 'center', justifyContent: 'center' }}>

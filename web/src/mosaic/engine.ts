@@ -1,9 +1,12 @@
+import { recolorTile } from './colorAdapt';
 import { createMatcherRuntime } from './matcherRuntime';
 import type { MatchPayload, MatchResult } from './matcherTypes';
 import { yieldToUI } from './sampling';
+import { readTileLab, writeTileLab } from './tileCache';
+import { loadTilePack } from './tilePack';
 import {
-  BLEND_ALPHA,
   CancelledError,
+  TILE_RENDER_SIZE,
   TILE_SAMPLE_SIZE,
   type CancelToken,
   type CapturedPhoto,
@@ -17,10 +20,14 @@ import {
  * matching — the same split used by the standalone app's web engine, minus
  * the configurable grid/blend settings this kiosk doesn't expose.
  *
- * Tiles are cut from the visitor's own photo rather than an external tile
- * pack — see `sampleTilesFromPhoto`. (`natureAtlas.ts` and
- * `proceduralTiles.ts` are unused now but left in place in case a curated
- * external pack comes back later.)
+ * Tiles come from the curated pack in public/tiles/pack/ (see tilePack.ts).
+ * After matching, every cell's tile is individually recoloured toward that
+ * cell's true colour (see colorAdapt.ts) rather than composited as-is —
+ * that per-tile step, not the tile source, is what actually fixes fine
+ * detail (eyes, small high-contrast features) reading clearly.
+ *
+ * (`natureAtlas.ts` and `proceduralTiles.ts` are older, unused tile sources
+ * left in place in case they're wanted again.)
  */
 
 function assertLive(token: CancelToken) {
@@ -44,66 +51,6 @@ function cropToSquare(bitmap: ImageBitmap): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(bitmap, sx, sy, size, size, 0, 0, size, size);
   return canvas;
-}
-
-// ---------------------------------------------------------------------------
-// Tile pack — cut from the visitor's own photo
-// ---------------------------------------------------------------------------
-
-type LoadedTiles = {
-  images: CanvasImageSource[];
-  samples: Uint8Array;
-};
-
-/**
- * Cuts a pool of small crops out of the same (square-cropped) photo the
- * visitor just took and uses those as the tile palette, instead of an
- * external tile pack. The pool is a coarser grid than the mosaic itself
- * (half the side count) so a cell's best colour match is very often a crop
- * from *nearby but not identical* source pixels — enough re-use for the
- * grid to read as reassembled rather than a simple 1:1 copy of itself, while
- * every tile is still a genuine piece of the visitor's own picture.
- *
- * No Lab cache here (unlike an external pack): every photo is different, so
- * a cached colour table keyed only by pool size would silently serve a
- * previous visitor's colours to a new photo.
- */
-async function sampleTilesFromPhoto(
-  croppedSource: HTMLCanvasElement,
-  grid: number,
-  token: CancelToken,
-  onProgress: (v: number) => void
-): Promise<LoadedTiles> {
-  const poolSide = Math.max(16, Math.round(grid / 2));
-  const patch = croppedSource.width / poolSide;
-  const per = TILE_SAMPLE_SIZE * TILE_SAMPLE_SIZE * 4;
-  const total = poolSide * poolSide;
-
-  const images: CanvasImageSource[] = [];
-  const samples = new Uint8Array(total * per);
-  const scratch = document.createElement('canvas');
-  scratch.width = TILE_SAMPLE_SIZE;
-  scratch.height = TILE_SAMPLE_SIZE;
-  const sctx = scratch.getContext('2d', { willReadFrequently: true })!;
-
-  let i = 0;
-  for (let py = 0; py < poolSide; py++) {
-    for (let px = 0; px < poolSide; px++) {
-      assertLive(token);
-      const crop = await createImageBitmap(croppedSource, px * patch, py * patch, patch, patch);
-      images.push(crop);
-      sctx.clearRect(0, 0, TILE_SAMPLE_SIZE, TILE_SAMPLE_SIZE);
-      sctx.drawImage(crop, 0, 0, TILE_SAMPLE_SIZE, TILE_SAMPLE_SIZE);
-      const data = sctx.getImageData(0, 0, TILE_SAMPLE_SIZE, TILE_SAMPLE_SIZE).data;
-      samples.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), i * per);
-      i++;
-      if (i % 32 === 0) {
-        onProgress(i / total);
-        await yieldToUI();
-      }
-    }
-  }
-  return { images, samples };
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +153,7 @@ export async function computeMosaicPlan(
   const croppedSource = cropToSquare(bitmap);
 
   onProgress({ phase: 'tiles', value: 0 });
-  const tiles = await sampleTilesFromPhoto(croppedSource, grid, token, (v) => onProgress({ phase: 'tiles', value: v }));
+  const pool = await loadTilePack(TILE_RENDER_SIZE, token, (v) => onProgress({ phase: 'tiles', value: v }));
   assertLive(token);
 
   onProgress({ phase: 'analyze', value: 0.2 });
@@ -217,7 +164,8 @@ export async function computeMosaicPlan(
   sctx.drawImage(croppedSource, 0, 0, grid, grid);
   const targets = new Uint8Array(sctx.getImageData(0, 0, grid, grid).data.buffer.slice(0));
 
-  const tileCount = tiles.images.length;
+  const tileCount = pool.images.length;
+  const cachedLab = await readTileLab(pool.id, tileCount);
   const penalties = matchPenalties();
   const payload: MatchPayload = {
     gridW: grid,
@@ -225,7 +173,8 @@ export async function computeMosaicPlan(
     targets,
     tileCount,
     sampleSize: TILE_SAMPLE_SIZE,
-    samples: tiles.samples,
+    samples: cachedLab ? undefined : pool.samples,
+    tileLab: cachedLab ?? undefined,
     ...penalties,
   };
 
@@ -245,35 +194,38 @@ export async function computeMosaicPlan(
   }
   assertLive(token);
 
-  return { grid, assignment: result.assignment, tileImages: tiles.images, croppedSource, targetColors: small };
+  if (!cachedLab) void writeTileLab(pool.id, tileCount, result.tileLab);
+
+  // Recolour: every cell gets its own tile image, hue/saturation-matched to
+  // that cell's true colour (targets), with the tile's own lightness kept
+  // for texture. This — not the tile source — is what makes small features
+  // (eyes, mouth) read clearly instead of washing out to the nearest tile's
+  // approximate shade.
+  onProgress({ phase: 'colorize', value: 0 });
+  const cells = grid * grid;
+  const cellImages: CanvasImageSource[] = new Array(cells);
+  for (let cell = 0; cell < cells; cell++) {
+    assertLive(token);
+    const tile = pool.images[result.assignment[cell]];
+    const t = cell * 4;
+    cellImages[cell] = recolorTile(tile, TILE_RENDER_SIZE, targets[t], targets[t + 1], targets[t + 2]);
+    if (cell % 48 === 0) {
+      onProgress({ phase: 'colorize', value: cell / cells });
+      await yieldToUI();
+    }
+  }
+
+  return { grid, cellImages, croppedSource };
 }
 
-/**
- * Tints the whole canvas toward each cell's true colour in one draw call — a
- * nearest-neighbour upscale of the grid x grid target-colour image at
- * BLEND_ALPHA is mathematically the same as tinting every tile individually,
- * without one draw call per tile. Only correct for a canvas that's *already
- * fully drawn* (every cell in its final position) — see animation.ts for the
- * per-cluster version used while the grid is still assembling.
- */
-export function applyColorBlend(ctx: CanvasRenderingContext2D, plan: MosaicPlan, cellPx: number): void {
-  const size = plan.grid * cellPx;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.globalAlpha = BLEND_ALPHA;
-  ctx.drawImage(plan.targetColors, 0, 0, plan.grid, plan.grid, 0, 0, size, size);
-  ctx.restore();
-}
-
-/** Draws every cell of the plan at rest, fully blended — used for the JPEG export and as the base for GIF/video final-frame holds. */
+/** Draws every cell of the plan at rest — used for the JPEG export and as the base for GIF/video final-frame holds. */
 export function renderMosaicStatic(ctx: CanvasRenderingContext2D, plan: MosaicPlan, cellPx: number): void {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   for (let y = 0; y < plan.grid; y++) {
     for (let x = 0; x < plan.grid; x++) {
-      const tile = plan.tileImages[plan.assignment[y * plan.grid + x]];
+      const tile = plan.cellImages[y * plan.grid + x];
       if (tile) ctx.drawImage(tile, x * cellPx, y * cellPx, cellPx, cellPx);
     }
   }
-  applyColorBlend(ctx, plan, cellPx);
 }

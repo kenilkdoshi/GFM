@@ -50,7 +50,14 @@ button {
 }
 
 .screen {
-  min-height: 100dvh;
+  /* A definite height (not min-height) is required here: with only
+     min-height, a column flexbox with any child that has non-trivial
+     intrinsic content size (a <video>, in particular) sizes itself to fit
+     that content instead of the viewport, and the whole page scrolls to
+     compensate — which is exactly why the capture screen's shutter button
+     was landing below the fold. */
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
@@ -59,9 +66,22 @@ button {
 
 .screen-pad {
   flex: 1;
+  /* Flex items default to min-height:auto, which blocks shrinking below
+     content size and is the other half of the overflow bug above. */
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: var(--space-xl);
+  overflow-y: auto;
+}
+
+/* Full-bleed screens (live camera, photo review) that fill the remaining
+   space below .screen's fixed height rather than scrolling. */
+.screen-fill {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
 }
 
 .title {

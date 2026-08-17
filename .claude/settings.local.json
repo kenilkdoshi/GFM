@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(npx tsc *)",
-      "Bash(node smoke.mjs)"
+      "Bash(node smoke.mjs)",
+      "Bash(find /tmp /private/tmp /private/var/folders \"$HOME/Library/Application Support\" \"$HOME/Library/Caches\" -maxdepth 6 -type f \\\\\\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" \\\\\\) -mmin -30 2>/dev/null | grep -v node_modules | head -80)",
+      "Read(//private/tmp/**)"
     ]
   }
 }

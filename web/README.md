@@ -40,12 +40,23 @@ carries them through the flow in `sessionStorage`
 
 ## Tiles
 
-Every tile is a small crop of the visitor's own photo (`sampleTilesFromPhoto`
-in `src/mosaic/engine.ts`) — there's no external tile pack. `natureAtlas.ts`,
-`proceduralTiles.ts` and `public/tiles/` are leftover infrastructure from an
-earlier "mosaic of curated nature photos" direction; nothing imports them
-anymore. Safe to delete once that direction is confirmed dead, kept for now
-in case it comes back.
+The tile pack is 10 real photos in `public/tiles/pack/` (listed in
+`src/mosaic/tilePack.ts`), each cut into a grid of square crops to build a
+pool of a few hundred tiles — see `tilePack.ts` for the crop strategy and
+`colorAdapt.ts` for the per-cell recolour step that runs after matching:
+every placed tile gets its hue/saturation pulled toward its cell's true
+colour (keeping the tile's own lightness for texture), which is what makes
+small high-contrast features like eyes read clearly instead of washing out
+to the nearest tile's approximate shade.
+
+Swapping the pack: replace the files in `public/tiles/pack/` and update the
+`PACK_FILES` list and `PACK_VERSION` (the version is baked into the Lab-cache
+key, so bump it whenever the file list changes or a stale cache could get
+matched against different tiles).
+
+`natureAtlas.ts` and `proceduralTiles.ts` are older, unused tile sources from
+earlier iterations — safe to delete, kept for now in case either is wanted
+again.
 
 ## Known gaps to close before a real launch
 

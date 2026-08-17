@@ -1,4 +1,4 @@
-import { BLEND_ALPHA, type MosaicPlan } from './types';
+import type { MosaicPlan } from './types';
 
 /**
  * Cluster-based tile-gather animation. Individually tweening thousands of
@@ -21,11 +21,6 @@ export const TOTAL_MS = ANIM_DURATION_MS + HOLD_MS;
 
 type Cluster = {
   cells: number[];
-  /** Grid-space bounding rect, [x0,x1) x [y0,y1) — clusters are built as rectangular blocks. */
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
   startMs: number;
   durationMs: number;
   dirX: number;
@@ -67,7 +62,7 @@ function buildClusters(grid: number): Cluster[] {
       const centerX = (cx + 0.5) / CLUSTER_COLS - 0.5;
       const centerY = (cy + 0.5) / CLUSTER_ROWS - 0.5;
       const len = Math.hypot(centerX, centerY) || 1;
-      clusters.push({ cells, x0, y0, x1, y1, startMs: 0, durationMs: 0, dirX: centerX / len, dirY: centerY / len });
+      clusters.push({ cells, startMs: 0, durationMs: 0, dirX: centerX / len, dirY: centerY / len });
     }
   }
 
@@ -111,34 +106,8 @@ export function createAnimationDriver(plan: MosaicPlan, cellPx: number): Animati
   function drawCellFlat(ctx: CanvasRenderingContext2D, cell: number) {
     const gx = cell % plan.grid;
     const gy = (cell / plan.grid) | 0;
-    const tile = plan.tileImages[plan.assignment[cell]];
+    const tile = plan.cellImages[cell];
     if (tile) ctx.drawImage(tile, gx * cellPx, gy * cellPx, cellPx, cellPx);
-  }
-
-  /**
-   * Tiles a whole cluster, then tints just that cluster's rect toward its
-   * true colours (nearest-neighbour, one draw call) — the animated
-   * equivalent of engine.ts's applyColorBlend, scoped to what's actually
-   * landed so far. Applying the blend to the *whole* canvas every frame
-   * would tint cells that haven't arrived yet, spoiling the reveal.
-   */
-  function settleCluster(c: Cluster) {
-    for (const cell of c.cells) drawCellFlat(sctx, cell);
-    sctx.save();
-    sctx.imageSmoothingEnabled = false;
-    sctx.globalAlpha = BLEND_ALPHA;
-    sctx.drawImage(
-      plan.targetColors,
-      c.x0,
-      c.y0,
-      c.x1 - c.x0,
-      c.y1 - c.y0,
-      c.x0 * cellPx,
-      c.y0 * cellPx,
-      (c.x1 - c.x0) * cellPx,
-      (c.y1 - c.y0) * cellPx
-    );
-    sctx.restore();
   }
 
   function drawFrame(ctx: CanvasRenderingContext2D, elapsedMs: number, canvasSize: number) {
@@ -146,7 +115,7 @@ export function createAnimationDriver(plan: MosaicPlan, cellPx: number): Animati
       if (finished.has(i)) continue;
       const c = clusters[i];
       if (elapsedMs >= c.startMs + c.durationMs) {
-        settleCluster(c);
+        for (const cell of c.cells) drawCellFlat(sctx, cell);
         finished.add(i);
       }
     }
@@ -171,7 +140,7 @@ export function createAnimationDriver(plan: MosaicPlan, cellPx: number): Animati
       for (const cell of c.cells) {
         const gx = cell % plan.grid;
         const gy = (cell / plan.grid) | 0;
-        const tile = plan.tileImages[plan.assignment[cell]];
+        const tile = plan.cellImages[cell];
         if (!tile) continue;
         const cx = gx * cellPx + cellPx / 2 + offX;
         const cy = gy * cellPx + cellPx / 2 + offY;

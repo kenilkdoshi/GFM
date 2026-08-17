@@ -103,7 +103,7 @@ export default function CaptureScreen({ onCaptured }: { onCaptured: (photo: Capt
   const showFallback = permission === 'denied' || permission === 'unavailable';
 
   return (
-    <div style={{ position: 'relative', flex: 1, background: '#000', overflow: 'hidden' }}>
+    <div className="screen-fill" style={{ overflow: 'hidden' }}>
       <video
         ref={videoRef}
         autoPlay

@@ -3,9 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Booth wifi is the whole reason for the service worker: precache the app
-// shell so a repeat visitor's BUILD screen never blocks on the network.
-// (No external tile pack to precache — tiles are cut from the visitor's own
-// photo at capture time, see src/mosaic/engine.ts.)
+// shell and the tile pack (public/tiles/pack/, picked up by the jpg glob
+// below) so a repeat visitor's BUILD screen never blocks on the network.
 export default defineConfig({
   plugins: [
     react(),
@@ -15,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'GoForMosaic',
         short_name: 'GoForMosaic',
-        description: 'Turn your photo into a mosaic of itself',
+        description: 'Turn your photo into a mosaic of real photos',
         theme_color: '#0B0B0D',
         background_color: '#0B0B0D',
         display: 'standalone',
